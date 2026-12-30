@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Review meeting commitments, resolve conflicts and prepare follow-ups in a local workflow.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+  <title>Afterword · Meeting follow-ups</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="src/examples.js"></script>
+  <script defer src="src/workflow.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand"><i aria-hidden="true"></i>Afterword</div>
+      <div class="tools">
+        <button id="help" class="plain">How it works</button>
+        <select id="scenario" aria-label="Select a fictional meeting">
+          <option value="northline">Benefits rollout</option>
+          <option value="meridian">Payroll cutover</option>
+          <option value="fieldnotes">Support sync</option>
+        </select>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <div class="overline"><span class="dot"></span>Meeting follow-up <span aria-hidden="true">/</span> <span id="revision"></span></div>
+        <h1 id="title"></h1>
+        <div class="meta" id="meta"></div>
+      </div>
+      <div id="signal" aria-hidden="true"></div>
+    </div>
+    <div class="grid">
+      <section aria-labelledby="transcript-heading">
+        <div class="heading">
+          <h2 id="transcript-heading">Transcript</h2>
+          <button class="minor" id="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>Edit notes</button>
+        </div>
+        <ol id="lines"></ol>
+      </section>
+      <section aria-labelledby="items-heading" class="actions">
+        <div class="heading">
+          <h2 id="items-heading">Action items <span id="count"></span></h2>
+          <span id="remaining" role="status"></span>
+        </div>
+        <div id="rows"></div>
+        <div class="bottom">
+          <div id="hint"></div>
+          <button class="primary" id="review">Review drafts</button>
+        </div>
+      </section>
+    </div>
+    <section class="receipt" aria-labelledby="history-heading">
+      <div class="heading">
+        <h2 id="history-heading">Run history</h2>
+        <div class="tools">
+          <button class="minor" id="replay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 4v8h8"/></svg>Replay event</button>
+          <button class="minor" id="export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Export JSON</button>
+        </div>
+      </div>
+      <ol id="history" aria-live="polite"></ol>
+    </section>
+    <footer>Fictional meetings · Rules run in this tab · Nothing is sent</footer>
+  </main>
+
+  <dialog id="editor" aria-labelledby="edit-title">
+    <button class="close" aria-label="Close editor">×</button>
+    <h2 id="edit-title">Edit meeting notes</h2>
+    <p id="people"></p>
+    <label for="transcript">Transcript</label>
+    <textarea id="transcript" rows="10" maxlength="30000" spellcheck="false"></textarea>
+    <p>Use one speaker per line. A new revision replaces pending edits and needs fresh approval.</p>
+    <p id="editError" role="alert"></p>
+    <button class="primary" id="process">Process revision</button>
+  </dialog>
+  <dialog id="drafts" aria-labelledby="draft-title">
+    <button class="close" aria-label="Close drafts">×</button>
+    <div class="overline">Local preview</div>
+    <h2 id="draft-title">Follow-up drafts</h2>
+    <p id="changes"></p>
+    <h3>Slack</h3>
+    <pre id="slack"></pre>
+    <h3>Email</h3>
+    <pre id="email"></pre>
+    <p>Approval freezes this revision in your tab. Export JSON to keep the drafts. No messages are sent.</p>
+    <button class="primary" id="approve">Approve drafts</button>
+  </dialog>
+  <dialog id="guide" aria-labelledby="help-title">
+    <button class="close" aria-label="Close guide">×</button>
+    <h2 id="help-title">How it works</h2>
+    <p>Each fictional meeting arrives with a speaker list, a date and a revision number. Choose another meeting in the top menu. Reloading resets the session.</p>
+    <h3>1. Read the evidence</h3>
+    <p>Click a line reference to see the source. Compare the two dates for the roster. A correction supersedes an earlier promise, while a conflicting promise needs review.</p>
+    <h3>2. Resolve the gaps</h3>
+    <p>Choose an owner and a date for each included item. Uncheck an item to omit it. Review the drafts, approve locally and replay the event to test duplicate protection.</p>
+    <h3>3. Try a revision</h3>
+    <p>Edit notes using an existing name. Try “I’ll book a room by tomorrow.”, “Can someone book a room by Friday?”, “Correction: I’ll book a room by Monday.” or “Cancel: book a room.” Use “Decision:” for a decision.</p>
+    <p>Use today, tomorrow, a weekday (next occurrence) or YYYY-MM-DD. Matching uses exact action wording. Check the full transcript for unrecognized promises.</p>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "afterword-workflow",
+  "version": "1.0.0",
+  "description": "Reviewable meeting handoffs with transcript evidence and replay-safe revisions",
+  "private": true,
+  "type": "commonjs",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node src/cli.js demo"
+  }
+}

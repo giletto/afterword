@@ -1,0 +1,42 @@
+name: Meeting follow-ups
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      meeting:
+        description: Fictional meeting to process
+        type: choice
+        required: true
+        default: northline
+        options: [northline, meridian, fieldnotes]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: node --check src/app.js
+      - run: npm test
+      - run: npm run demo
+      - name: Build the fictional review queue
+        if: matrix.node == 22 && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          MEETING: ${{ inputs.meeting || 'northline' }}
+        run: |
+          case "$MEETING" in northline|meridian|fieldnotes) ;; *) exit 2 ;; esac
+          node src/cli.js example "$MEETING" |
+            node src/cli.js ingest --db "$RUNNER_TEMP/afterword.sqlite" |
+            node src/summary.js >> "$GITHUB_STEP_SUMMARY"
