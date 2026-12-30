@@ -35,6 +35,17 @@ const examples = [
       'Rae Song: Correction: Sam Roy will update the on-call rota by Saturday.',
       'Rae Song: I can take care of the handover email.'
     ].join('\n')
+  },
+  {
+    id: 'access', title: 'Access handover', date: '2026-12-09', revision: 1,
+    people: ['Kei Park', 'Jo Vale'],
+    transcript: [
+      'Jo Vale: Decision: Use the support portal for all follow-ups.',
+      'Kei Park: I will check the access list by Friday.',
+      'Jo Vale: Contact the duty desk at help@example.test or +1 202-555-0134.',
+      'Kei Park: Employee ID E024 is listed twice.',
+      'Jo Vale: I will review the training guide by tomorrow.'
+    ].join('\n')
   }
 ];
 

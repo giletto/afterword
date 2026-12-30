@@ -38,9 +38,34 @@ printf '%s\n' '{"id":"northline","revision":2,"edits":[{"key":"schedule the mana
 
 The old event returns `stale`. Approval for revision 2 yields one updated task and two unchanged tasks. A reviewer must resolve any missing owners again because earlier manual choices do not silently carry forward.
 
+### Prove a withdrawal and a privacy check
+
+After the two approvals above, use the same test database for a third revision. The manager briefing is now absent. Check its exact action key in the `baseline` array returned by ingest.
+
+```sh
+node src/cli.js example northline |
+  node -e "const m=JSON.parse(require('node:fs').readFileSync(0,'utf8')); m.revision=3; m.transcript=m.transcript.split('\n').filter(line=>!line.includes('manager briefing')).join('\n'); console.log(JSON.stringify(m))" |
+  node src/cli.js ingest --db meetings.sqlite
+
+printf '%s\n' '{"id":"northline","revision":3,"reviewer":"mina","confirmedWithdrawals":["schedule the manager briefing"]}' |
+  node src/cli.js approve --db meetings.sqlite
+node src/cli.js audit northline --db meetings.sqlite
+```
+
+Each previously approved action that is absent, explicitly cancelled or omitted must appear once in `confirmedWithdrawals`. An extra, duplicated or missing key rejects the entire approval. An action omitted before its first approval is never counted as a withdrawal. The reviewer's choice is recorded as `desk` by default, `jordan` or `mina`. These are fixed demonstration identities.
+
+```sh
+node src/cli.js example access | node src/cli.js ingest --db meetings.sqlite
+printf '%s\n' '{"id":"access","revision":1,"reviewer":"jordan","privacyReviewed":true}' |
+  node src/cli.js approve --db meetings.sqlite
+node src/cli.js audit access --db meetings.sqlite
+```
+
+Review lines 3 and 4 before confirming. The CLI masks selected email, ten-digit phone and labelled staff ID formats before parsing new notes. A detected contact in the title is rejected. The ledger keeps a fingerprint of normalized original lines to distinguish different source events that produce the same masked text. Audit output contains counts, reviewer codes, line numbers and timestamps. The `report` command is different and includes a breakdown by participant. Do not publish operational output.
+
 ## Event contract
 
-The CLI reads one JSON object per call, up to 256 KiB. Convert any upstream meeting export to this format before ingestion. The browser and CLI are independent demonstrations that share the same rules. The browser export is a review snapshot, while the CLI expects the meeting object itself.
+The CLI reads one JSON object per call, up to 256 KiB. Convert any upstream meeting export to this format before ingestion. The browser and CLI are independent demonstrations that share the same rules. Browser downloads contain audit metadata or approved draft text. Neither is an intake event.
 
 ```json
 {
@@ -67,7 +92,7 @@ A report counts the latest revision of each meeting. Pending revisions replace e
 
 ### Optional overlooked-commitment check
 
-On a machine with a trusted, local-only Ollama service and an already installed local model, the CLI can send **only unclassified lines** to the loopback chat endpoint. Replace the example model tag with the local tag if needed. Use a fresh database for this experiment. Inspect your local service configuration before enabling it. A loopback URL alone cannot guarantee how a separate service handles its inputs.
+On a machine with a trusted, local-only Ollama service and an already installed local model, the CLI can send **only unclassified lines without detected identifiers** to the loopback chat endpoint. Replace the example model tag with the local tag if needed. Use a fresh database for this experiment. Inspect your local service configuration before enabling it. A loopback URL alone cannot guarantee how a separate service handles its inputs.
 
 ```sh
 node src/cli.js example fieldnotes |
@@ -87,6 +112,6 @@ The model might flag line 5, an offer to take care of an email. Its [structured 
 | Database contention | SQLite waits up to four seconds for the write lock. | Retry the same input after contention clears. |
 | Invalid or repeated approval | Rolls back the transaction. | Inspect the current record by replaying its source event. |
 
-The optional model runs outside the write transaction. After it returns, the ledger rereads the current revision under `BEGIN IMMEDIATE` so a slower worker cannot override a newer event. Concurrent retries can still spend duplicate inference time. Each accepted revision stores its full transcript and any approved drafts in a dedicated, unencrypted SQLite file. JSON output and browser downloads can contain the same text. Keep fictional data only and exclude local exports and databases from version control. This demo has no user authentication, remote delivery, retention service or automatic deletion.
+The optional model runs outside the write transaction. After it returns, the ledger rereads the current revision under `BEGIN IMMEDIATE` so a slower worker cannot override a newer event. Concurrent retries can still spend duplicate inference time. Each newly accepted revision stores its masked transcript and approved drafts in an unencrypted SQLite file. Previously stored records are not rewritten. Use a fresh database when upgrading this demo. Intake output includes masked notes. The browser audit omits free text, while the separate draft download includes names and message content. Keep fictional data only and exclude local exports and databases from version control. This demo has no user authentication, remote delivery, retention service or automatic deletion.
 
 Run `npm test` for the automated checks. In the browser, test a missing owner, a correction, a conflicting assignment, approval, replay and a revised transcript. Check that citations still point at the correct lines and that no network requests occur after the initial static assets load.

@@ -7,10 +7,11 @@ const {flagOverlooked} = require('./assistant');
 const usage = `Afterword • local meeting drafts
 
 node src/cli.js demo
-node src/cli.js example [northline|meridian|fieldnotes]
+node src/cli.js example [northline|meridian|fieldnotes|access]
 node src/cli.js ingest --db meetings.sqlite [--model LOCAL_TAG] < meeting.json
 node src/cli.js approve --db meetings.sqlite < review.json
 node src/cli.js report --db meetings.sqlite
+node src/cli.js audit MEETING_ID --db meetings.sqlite
 
 Use a dedicated SQLite database and fictional inputs only. See docs/runbook.md.`;
 
@@ -22,7 +23,7 @@ async function readInput() {
     if (size > 256 * 1024) throw Error('Input exceeds 256 KiB.');
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  try { return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))); }
   catch { throw Error('Expected one UTF-8 JSON document on stdin.'); }
 }
 
@@ -50,14 +51,14 @@ async function main() {
   });
   const [command, name] = positionals;
   if (values.help || !command) return usage;
-  if (positionals.length > (command === 'example' ? 2 : 1)) throw Error(usage);
+  if (positionals.length > (['example','audit'].includes(command) ? 2 : 1)) throw Error(usage);
   if (values.model !== undefined && command !== 'ingest') throw Error('Use --model with ingest only.');
   if (command === 'example') {
     const input = examples.find(e => e.id === (name ?? 'northline'));
     if (!input) throw Error(usage);
     return input;
   }
-  if (!['ingest','approve','report','demo'].includes(command)) throw Error(usage);
+  if (!['ingest','approve','report','demo','audit'].includes(command)) throw Error(usage);
   if (command !== 'demo' && !values.db?.endsWith('.sqlite')) throw Error('Specify --db with a dedicated .sqlite path.');
   const input = ['ingest','approve'].includes(command) ? await readInput() : null;
   const {Ledger} = require('./store');
@@ -69,6 +70,7 @@ async function main() {
         return await ledger.receive(input, annotate);
       }
       case 'approve': return ledger.approve(input);
+      case 'audit': return ledger.audit(name);
       case 'report': return ledger.summary();
       case 'demo': return await demo(ledger);
     }

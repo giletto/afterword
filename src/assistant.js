@@ -1,12 +1,13 @@
 'use strict';
 
+const {protectedLine} = require('./privacy');
 const {withFlags} = require('./workflow');
 
 async function flagOverlooked(record, model, request = fetch) {
   if (typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,80}$/.test(model) || /cloud/i.test(model)) {
     throw Error('Choose a locally installed model tag.');
   }
-  const notes = record.lines.filter(line => line.kind === 'note').map(({number, text}) => ({number, text}));
+  const notes = record.lines.filter(line => line.kind === 'note' && !protectedLine(line.text)).map(({number, text}) => ({number, text}));
   if (!notes.length) return record;
   const format = {
     type: 'object', additionalProperties: false, required: ['lines'],

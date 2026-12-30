@@ -36,7 +36,7 @@ function drawHistory() {
 function selectMeeting() {
   const id = byId('scenario').value;
   if (!sessions.has(id)) {
-    session = {events: []};
+    session = {events: [], receipts: []};
     sessions.set(id, session);
     loadRecord(workflow.ingest(null, examples.find(m => id === m.id)).record);
     logEvent('Notes processed · ' + session.record.tasks.length + ' actions extracted');
@@ -51,6 +51,13 @@ function draw() {
     meeting.people.length + ' participants', lines.length + ' lines'].join('   ·   ');
   byId('revision').textContent = 'Revision ' + meeting.revision;
 
+  const masked = privacy.protectedLines(session.record);
+  byId('maskNotice').hidden = !masked.length;
+  byId('maskNotice').textContent = masked.length
+    ? 'Contact or staff details masked on lines ' + masked.join(', ') + '. Review before approval.' : '';
+  byId('nextStep').hidden = !(meeting.id === 'northline' && meeting.revision === 1 &&
+    session.record.packet?.tasks.some(t => t.key === 'schedule the manager briefing') &&
+    session.record.packet.tasks.some(t => t.key === 'share the enrollment guide'));
   byId('lines').replaceChildren(...lines.map(({number, speaker, text}) => {
     const li = node('li');
     li.tabIndex = -1;
@@ -173,6 +180,13 @@ byId('edit').onclick = () => {
   byId('editError').textContent = '';
   byId('editor').showModal();
 };
+byId('editor').onclose = () => { byId('transcript').value = ''; };
+byId('correction').onclick = () => {
+  byId('edit').click();
+  byId('transcript').value = session.record.meeting.transcript
+    .replace('by Friday', 'by Tuesday')
+    .split('\n').filter(line => !line.includes('manager briefing')).join('\n');
+};
 byId('process').onclick = () => {
   const {meeting} = session.record;
   try {
@@ -180,42 +194,111 @@ byId('process').onclick = () => {
       ...meeting, revision: meeting.revision + 1, transcript: byId('transcript').value
     });
     if (next.record.meeting.transcript === meeting.transcript) throw Error('Change at least one line before processing.');
+    session.receipts.push(privacy.receipt(session.record));
     loadRecord(next.record);
     byId('editor').close();
     logEvent('Revision processed · Drafts require fresh approval');
     draw();
   } catch (error) { byId('editError').textContent = error.message; }
 };
+const reasons = {
+  cancelled: 'cancelled in the notes',
+  omitted: 'omitted during review',
+  absent: 'missing from the revised notes'
+};
+for (const [key, name] of Object.entries(workflow.reviewers)) {
+  if (key !== 'desk') byId('reviewer').add(new Option(name, key));
+}
+
+function confirmation(id, text) {
+  const label = node('label');
+  const input = node('input');
+  input.type = 'checkbox';
+  input.id = id;
+  input.onchange = updateApproval;
+  label.append(input, node('span', text));
+  byId('confirmations').append(label);
+  return input;
+}
+
+function updateApproval() {
+  byId('approve').disabled = Boolean(document.querySelector('#confirmations input:not(:checked)'));
+}
+
+byId('reviewer').onchange = () => {
+  for (const input of byId('confirmations').querySelectorAll('input')) input.checked = false;
+  updateApproval();
+};
+
+function drawReview(draft) {
+  const approved = Boolean(session.record.packet);
+  byId('diff').replaceChildren();
+  byId('confirmations').replaceChildren();
+  byId('approvalError').textContent = '';
+  for (const {action, before, after} of draft.changes) {
+    byId('diff').append(node('p', 'Updated · ' + action + ' — ' + before.owner + ' (' + before.due +
+      ') → ' + after.owner + ' (' + after.due + ')', 'updated'));
+  }
+  draft.withdrawals.forEach(({key, action, reason, owner, due}, index) => {
+    byId('diff').append(node('p', (approved ? 'Withdrawn' : 'Proposed withdrawal') + ' · ' + action +
+      ' — ' + owner + ' (' + due + '), ' + reasons[reason] + '.'));
+    if (!approved) confirmation('withdraw-' + index, 'Confirm withdrawal of “' + action + '”.').dataset.key = key;
+  });
+  const masked = privacy.protectedLines(session.record);
+  if (!approved && masked.length) confirmation('privacyCheck',
+    'I reviewed the masked details on lines ' + masked.join(', ') + ' and checked the drafts for other personal data.');
+  byId('approvedDrafts').hidden = !approved;
+  byId('approvalForm').hidden = approved;
+  if (approved) {
+    byId('approvedBy').textContent = 'Revision ' + draft.revision + ' approved locally by ' +
+      workflow.reviewers[draft.approval.reviewer] + ' · ' + new Date(draft.approval.at).toLocaleString();
+  }
+  updateApproval();
+}
+
 byId('review').onclick = () => {
   const {packet} = session.record;
   const draft = packet || workflow.prepare(session.record, {edits: session.edits});
   byId('changes').textContent = ['added','updated','unchanged'].map(change =>
     draft.tasks.filter(t => t.change === change).length + ' ' + change
-  ).concat([draft.removed.length + ' withdrawn', draft.omitted.length + ' omitted']).join(' · ');
+  ).concat([draft.removed.length + (packet ? ' withdrawn' : ' to withdraw'), draft.omitted.length + ' omitted']).join(' · ');
   byId('slack').textContent = draft.slack;
   byId('email').textContent = draft.email;
-  byId('approve').hidden = Boolean(packet);
+  drawReview(draft);
   byId('drafts').showModal();
   byId('drafts').scrollTop = 0;
 };
 byId('approve').onclick = () => {
-  session.record.packet = workflow.prepare(session.record, {edits: session.edits});
-  byId('drafts').close();
-  logEvent('Approved locally · One draft packet saved in this tab');
-  draw();
+  try {
+    const reviewer = byId('reviewer').value;
+    const confirmedWithdrawals = [...document.querySelectorAll('#confirmations input[data-key]:checked')]
+      .map(input => input.dataset.key);
+    session.record.packet = workflow.approve(session.record, {
+      edits: session.edits, reviewer, confirmedWithdrawals, privacyReviewed: byId('privacyCheck')?.checked ?? false
+    });
+    byId('drafts').close();
+    logEvent('Approved locally by ' + workflow.reviewers[reviewer] + ' · No messages sent');
+    draw();
+  } catch (error) { byId('approvalError').textContent = error.message; }
 };
 byId('replay').onclick = () => {
   const result = workflow.ingest(session.record, session.record.meeting);
   if (result.event === 'duplicate') logEvent('Duplicate ignored · No new actions or drafts');
 };
-byId('export').onclick = () => {
+function download(type, data) {
   const {meeting} = session.record;
-  const data = {...session, report: workflow.report([session.record])};
   const a = node('a');
-  a.download = meeting.id + '-r' + meeting.revision + '.json';
+  a.download = meeting.id + '-r' + meeting.revision + '-' + type + '.json';
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+byId('export').onclick = () => {
+  download('audit', {revisions: [...session.receipts, privacy.receipt(session.record)]});
+};
+byId('downloadDrafts').onclick = () => {
+  const {packet} = session.record;
+  if (packet) download('drafts', {revision: packet.revision, slack: packet.slack, email: packet.email});
 };
 for (const close of document.querySelectorAll('.close')) close.onclick = () => close.closest('dialog').close();
 selectMeeting();

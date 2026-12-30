@@ -2,6 +2,8 @@
 
 // Pure functions shared by the static workspace and the SQLite-backed CLI.
 const workflow = (() => {
+  const { mask, protectedLine, protectedLines } = typeof module !== 'undefined' ? require('./privacy') : privacy;
+  const reviewers = Object.freeze({ desk:'Operations desk', jordan:'Jordan Cole', mina:'Mina Shah' });
   const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const clean = (text, max) => typeof text === 'string' && text.trim() === text &&
     text.length > 0 && text.length <= max && !/[\u0000-\u001f\u007f]/u.test(text);
@@ -46,7 +48,8 @@ const workflow = (() => {
         throw Error('Line ' + (index + 1) + ' needs a listed speaker, a colon and 1–500 characters.');
       }
     });
-    return {id, title, date, revision, people, transcript: rows.join('\n')};
+    if (protectedLine(title)) throw Error('Remove contact information from the meeting title.');
+    return {id, title, date, revision, people, transcript: rows.map(mask).join('\n')};
   }
 
   function interpret(text, speaker, people) {
@@ -105,7 +108,9 @@ const workflow = (() => {
         return {event: 'duplicate', record: previous};
       }
     }
-    const baseline = previous?.packet?.tasks || previous?.baseline || [];
+    const approved = previous?.packet?.tasks || previous?.baseline || [];
+    // Carry one generation of evidence, without copying nested revisions.
+    const baseline = approved.map(({key, action, owner, due})=>({key,action,owner,due}));
     const record = {meeting, ...extract(meeting), baseline, flags: [], packet: null};
     return {event: previous ? 'revised' : 'received', record};
   }
@@ -114,7 +119,7 @@ const workflow = (() => {
   function withFlags(record, result) {
     const list = result?.lines;
     if (record.packet || !Array.isArray(list) || Object.keys(result).length !== 1 ||
-        !list.every(n => Number.isInteger(n) && record.lines[n - 1]?.kind === 'note')) {
+        !list.every(n => Number.isInteger(n) && record.lines[n - 1]?.kind === 'note' && !protectedLine(record.lines[n - 1].text))) {
       throw Error('Rejected unsupported model evidence.');
     }
     return {...record, flags: [...new Set(list)].sort((a, b) => a - b)};
@@ -144,7 +149,14 @@ const workflow = (() => {
       const change = !before ? 'added' : before.owner !== owner || before.due !== due ? 'updated' : 'unchanged';
       tasks.push({...original, owner, due, change, reviewed: original.due !== due || original.owner !== owner});
     }
-    const removed = baseline.filter(t => !tasks.some(next => next.key === t.key)).map(t => t.action);
+    const withdrawals = baseline.filter(t => !tasks.some(next => next.key === t.key)).map(t => ({
+      key:t.key, action:t.action, owner:t.owner, due:t.due,
+      reason:record.cancelled.some(c=>c.key===t.key) ? 'cancelled' : omitted.includes(t.key) ? 'omitted' : 'absent'
+    }));
+    const removed = withdrawals.map(t=>t.action);
+    const changes=tasks.filter(t=>t.change==='updated').map(t=>({
+      key:t.key, action:t.action, before:baseline.find(old=>old.key===t.key), after:{owner:t.owner,due:t.due}
+    }));
     const decisions = record.lines.filter(l => l.kind === 'decision').map(l => l.text.replace(/^decision:\s*/i, ''));
     if (!tasks.length && !decisions.length && !removed.length) throw Error('No actions, decisions or withdrawals to draft.');
     const updates = [
@@ -156,7 +168,23 @@ const workflow = (() => {
     const email = ['Subject: ' + meeting.title + ' — follow-up', '', 'Hi team,', '',
       'Here is our recap for ' + meeting.date + '.', '', ...updates.map(s => '– ' + s), '',
       'Please flag any changes to ownership or timing.', 'Thanks!'].join('\n');
-    return {id: meeting.id, revision: meeting.revision, tasks, omitted, removed, decisions, slack, email, flags};
+    return {id: meeting.id, revision: meeting.revision, tasks, omitted, removed, withdrawals, changes, decisions, slack, email, flags};
+  }
+
+  // A preview describes proposed withdrawals. Only this gate can commit one.
+  function approve(record, choices = {}, at = new Date().toISOString()) {
+    if (!choices || typeof choices !== 'object' || Array.isArray(choices)) throw Error('Invalid review.');
+    const {reviewer = 'desk', confirmedWithdrawals = [], privacyReviewed = false, ...edits} = choices;
+    if(typeof reviewer!=='string' || !Object.hasOwn(reviewers,reviewer)) throw Error('Choose a listed reviewer.');
+    if(typeof privacyReviewed!=='boolean' || (protectedLines(record).length && !privacyReviewed))
+      throw Error('Review the masked lines before approval.');
+    const packet=prepare(record, edits);
+    const required=packet.withdrawals.map(w=>w.key);
+    if(!Array.isArray(confirmedWithdrawals) || confirmedWithdrawals.length!==required.length ||
+      !required.every(key=>confirmedWithdrawals.includes(key)))
+      throw Error('Confirm each proposed withdrawal for this revision.');
+    packet.approval={reviewer,at,privacyReviewed,confirmedWithdrawals:required.length};
+    return packet;
   }
 
   function report(records) {
@@ -177,7 +205,7 @@ const workflow = (() => {
     }
     return totals;
   }
-  return {ingest, prepare, report, withFlags};
+  return {ingest, prepare, approve, reviewers, report, withFlags};
 })();
 
 if (typeof module !== 'undefined') module.exports = workflow;

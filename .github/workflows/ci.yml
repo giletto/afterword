@@ -9,7 +9,7 @@ on:
         type: choice
         required: true
         default: northline
-        options: [northline, meridian, fieldnotes]
+        options: [northline, meridian, fieldnotes, access]
 permissions:
   contents: read
 jobs:
@@ -29,6 +29,11 @@ jobs:
           package-manager-cache: false
       - run: node --check src/app.js
       - run: npm test
+      - name: Check the browser workflow at desktop and mobile sizes
+        if: matrix.node == 22
+        run: |
+          npm ci --prefix browser --ignore-scripts --no-audit --no-fund
+          npm --prefix browser run check
       - run: npm run demo
       - name: Build the fictional review queue
         if: matrix.node == 22 && github.event_name != 'pull_request'
@@ -36,7 +41,7 @@ jobs:
         env:
           MEETING: ${{ inputs.meeting || 'northline' }}
         run: |
-          case "$MEETING" in northline|meridian|fieldnotes) ;; *) exit 2 ;; esac
+          case "$MEETING" in northline|meridian|fieldnotes|access) ;; *) exit 2 ;; esac
           node src/cli.js example "$MEETING" |
             node src/cli.js ingest --db "$RUNNER_TEMP/afterword.sqlite" |
             node src/summary.js >> "$GITHUB_STEP_SUMMARY"

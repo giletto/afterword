@@ -1,7 +1,9 @@
 'use strict';
 
 const {DatabaseSync} = require('node:sqlite');
-const {ingest, prepare, report} = require('./workflow');
+const {createHash} = require('node:crypto');
+const {receipt} = require('./privacy');
+const {ingest, approve, report, withFlags} = require('./workflow');
 
 class Ledger {
   constructor(path) {
@@ -13,6 +15,10 @@ class Ledger {
         revision INTEGER NOT NULL,
         payload TEXT NOT NULL,
         approved INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(id,revision)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS fingerprints (
+        id TEXT NOT NULL, revision INTEGER NOT NULL, fingerprint TEXT NOT NULL,
         PRIMARY KEY(id,revision)
       ) STRICT;
     `);
@@ -39,15 +45,30 @@ class Ledger {
 
   async receive(meeting, annotate) {
     const input = ingest(null, meeting).record.meeting;
-    const candidate = ingest(this.latest(input.id), input);
+    // Detect collisions even when two different source contacts become the same mask.
+    const fingerprint=createHash('sha256').update(meeting.transcript.trim().split(/\r?\n/)
+      .map(line=>line.trim()).filter(Boolean).join('\n')).digest('hex');
+    const current=()=>{
+      const result=ingest(this.latest(input.id),input);
+      if(result.event==='duplicate'){
+        const prior=this.db.prepare('SELECT fingerprint FROM fingerprints WHERE id=? AND revision=?')
+          .get(input.id,input.revision);
+        if(prior && prior.fingerprint!==fingerprint) throw Error('Revision conflict. Increase the revision.');
+      }
+      return result;
+    };
+    const candidate = current();
     if (['stale', 'duplicate'].includes(candidate.event)) return candidate;
     // Keep slow inference outside the write lock. Reconcile against any newer
     // revision or approval that landed while we waited.
-    const flags = annotate ? (await annotate(candidate.record)).flags : [];
+    const flags = annotate
+      ? withFlags(candidate.record, {lines: (await annotate(candidate.record)).flags}).flags : [];
     return this.transaction(() => {
-      const outcome = ingest(this.latest(input.id), input);
+      const outcome = current();
       if (['received', 'revised'].includes(outcome.event)) {
         outcome.record.flags = flags;
+        this.db.prepare('INSERT INTO fingerprints(id,revision,fingerprint) VALUES (?,?,?)')
+          .run(input.id,input.revision,fingerprint);
         this.db.prepare('INSERT INTO revisions(id, revision, payload) VALUES (?,?,?)')
           .run(input.id, input.revision, JSON.stringify(outcome.record));
       }
@@ -60,12 +81,18 @@ class Ledger {
       if (typeof id !== 'string' || !Number.isSafeInteger(revision)) throw Error('Specify meeting ID and revision.');
       const record = this.latest(id);
       if (!record || record.meeting.revision !== revision) throw Error('Review the current revision before approval.');
-      record.packet = prepare(record, choices);
+      record.packet = approve(record, choices);
       const result = this.db.prepare('UPDATE revisions SET payload=?, approved=1 WHERE id=? AND revision=? AND approved=0')
         .run(JSON.stringify(record), id, revision);
       if (result.changes !== 1) throw Error('Approval conflict.');
       return {event: 'approved', packet: record.packet};
     });
+  }
+
+  audit(id) {
+    if(typeof id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id))throw Error('Specify a meeting ID.');
+    return this.db.prepare('SELECT payload FROM revisions WHERE id=? ORDER BY revision')
+      .all(id).map(row=>receipt(JSON.parse(row.payload)));
   }
 
   summary() {
