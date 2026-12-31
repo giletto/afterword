@@ -7,9 +7,10 @@ const {flagOverlooked} = require('./assistant');
 const usage = `Afterword • local meeting drafts
 
 node src/cli.js demo
-node src/cli.js example [northline|meridian|fieldnotes|access]
-node src/cli.js ingest --db meetings.sqlite [--model LOCAL_TAG] < meeting.json
+node src/cli.js example [northline|meridian|fieldnotes|access|northline-launch|vendor]
+node src/cli.js ingest --db meetings.sqlite [--screen | --model LOCAL_TAG] < meeting.json
 node src/cli.js approve --db meetings.sqlite < review.json
+node src/cli.js scan --db meetings.sqlite [--drafts] < scan.json
 node src/cli.js report --db meetings.sqlite
 node src/cli.js audit MEETING_ID --db meetings.sqlite
 
@@ -46,31 +47,35 @@ async function demo(ledger) {
 
 async function main() {
   const {values, positionals} = parseArgs({
-    options: {db: {type: 'string'}, model: {type: 'string'}, help: {type: 'boolean'}},
+    options: {db: {type: 'string'}, model: {type: 'string'}, screen: {type:'boolean'}, drafts: {type: 'boolean'}, help: {type: 'boolean'}},
     allowPositionals: true
   });
   const [command, name] = positionals;
   if (values.help || !command) return usage;
   if (positionals.length > (['example','audit'].includes(command) ? 2 : 1)) throw Error(usage);
-  if (values.model !== undefined && command !== 'ingest') throw Error('Use --model with ingest only.');
+  if ((values.model !== undefined || values.screen) && command !== 'ingest') throw Error('Use a model with ingest only.');
+  if (values.screen && values.model !== undefined) throw Error('Choose either --screen or --model.');
+  if (values.drafts && command !== 'scan') throw Error('Use --drafts with scan only.');
   if (command === 'example') {
     const input = examples.find(e => e.id === (name ?? 'northline'));
     if (!input) throw Error(usage);
     return input;
   }
-  if (!['ingest','approve','report','demo','audit'].includes(command)) throw Error(usage);
+  if (!['ingest','approve','report','demo','audit','scan'].includes(command)) throw Error(usage);
   if (command !== 'demo' && !values.db?.endsWith('.sqlite')) throw Error('Specify --db with a dedicated .sqlite path.');
-  const input = ['ingest','approve'].includes(command) ? await readInput() : null;
+  const input = ['ingest','approve','scan'].includes(command) ? await readInput() : null;
   const {Ledger} = require('./store');
   const ledger = new Ledger(command === 'demo' ? ':memory:' : values.db);
   try {
     switch (command) {
       case 'ingest': {
-        const annotate = values.model !== undefined ? record => flagOverlooked(record, values.model) : undefined;
+        const annotate = values.screen ? require('./screen').annotate :
+          values.model !== undefined ? record => flagOverlooked(record, values.model) : undefined;
         return await ledger.receive(input, annotate);
       }
       case 'approve': return ledger.approve(input);
       case 'audit': return ledger.audit(name);
+      case 'scan': return ledger.scan(input, Boolean(values.drafts));
       case 'report': return ledger.summary();
       case 'demo': return await demo(ledger);
     }

@@ -46,6 +46,18 @@ const examples = [
       'Kei Park: Employee ID E024 is listed twice.',
       'Jo Vale: I will review the training guide by tomorrow.'
     ].join('\n')
+  },
+  (typeof module !== 'undefined' ? require('./launch') : JulyLaunch).meeting,
+  {
+    id: 'vendor', title: 'Vendor handoff', date: '2026-10-07', revision: 1,
+    people: ['Mara Chen', 'Jules Reed', 'Alex Park'],
+    transcript: [
+      'Mara Chen: I will confirm the pickup window by Friday.',
+      'Jules Reed: Can you send the revised packing list today?',
+      'Alex Park: The carrier has the previous version.',
+      'Jules Reed: I can take care of the warehouse briefing.',
+      'Alex Park: Please email the contact sheet to desk@example.test.'
+    ].join('\n')
   }
 ];
 

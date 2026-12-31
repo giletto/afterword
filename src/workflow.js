@@ -126,11 +126,16 @@ const workflow = (() => {
   }
 
   function prepare(record, choices = {}) {
+    if (record.flags.length && choices?.acknowledged !== true) throw Error('Review flagged lines before approval.');
+    return preview(record, choices);
+  }
+
+  // Let a reviewer inspect the exact draft before acknowledging any omissions.
+  function preview(record, choices = {}) {
     const {meeting, baseline, flags} = record;
     if (record.packet) throw Error('This revision was already approved.');
     if (!choices || typeof choices !== 'object' || Array.isArray(choices) ||
         Object.keys(choices).some(k => !['edits','acknowledged'].includes(k))) throw Error('Invalid review.');
-    if (flags.length && choices.acknowledged !== true) throw Error('Review flagged lines before approval.');
     const edits = choices.edits ?? [];
     if (!Array.isArray(edits) || edits.some(e => !e || !record.tasks.some(t => t.key === e.key) ||
         Object.keys(e).some(k => !['key', 'owner', 'due', 'omit'].includes(k)) ||
@@ -205,7 +210,7 @@ const workflow = (() => {
     }
     return totals;
   }
-  return {ingest, prepare, approve, reviewers, report, withFlags};
+  return {ingest, preview, prepare, approve, reviewers, report, withFlags};
 })();
 
 if (typeof module !== 'undefined') module.exports = workflow;

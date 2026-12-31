@@ -9,7 +9,7 @@ on:
         type: choice
         required: true
         default: northline
-        options: [northline, meridian, fieldnotes, access]
+        options: [northline, meridian, fieldnotes, access, northline-launch, vendor]
 permissions:
   contents: read
 jobs:
@@ -35,13 +35,14 @@ jobs:
           npm ci --prefix browser --ignore-scripts --no-audit --no-fund
           npm --prefix browser run check
       - run: npm run demo
+      - run: npm run evaluate
       - name: Build the fictional review queue
         if: matrix.node == 22 && github.event_name != 'pull_request'
         shell: bash
         env:
           MEETING: ${{ inputs.meeting || 'northline' }}
         run: |
-          case "$MEETING" in northline|meridian|fieldnotes|access) ;; *) exit 2 ;; esac
+          case "$MEETING" in northline|meridian|fieldnotes|access|northline-launch|vendor) ;; *) exit 2 ;; esac
           node src/cli.js example "$MEETING" |
             node src/cli.js ingest --db "$RUNNER_TEMP/afterword.sqlite" |
             node src/summary.js >> "$GITHUB_STEP_SUMMARY"

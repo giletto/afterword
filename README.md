@@ -1,6 +1,6 @@
 # Afterword
 
-**[Open the interactive demo](https://giletto.github.io/afterword/)** · [Run the workflow locally](docs/runbook.md) · [Read the extraction rules](src/workflow.js)
+**[Open Afterword](https://giletto.github.io/afterword/)** · [Try the local model](https://giletto.github.io/afterword/?case=vendor) · [Run the July launch](https://giletto.github.io/cutover/launch/#revision) · [Operator guide](docs/runbook.md)
 
 Jules promised the eligibility roster on Wednesday, then corrected it to Thursday. Another participant asked for a manager briefing without assigning anyone. An automated recap that forwards both dates or guesses an owner creates more follow-up work.
 
@@ -20,6 +20,22 @@ Afterword turns meeting notes into a review queue, traces each proposed task to 
 
 Try **Payroll cutover** to resolve two people claiming the same work. A cancelled task stays out of the draft. **Support sync** covers a reassignment across New Year’s Day.
 
+### Catch an indirect promise
+
+In [Vendor handoff](https://giletto.github.io/afterword/?case=vendor), the parser finds one explicit commitment. A small [logistic regression model](src/screen.js) spots two more lines worth reading. Click a phrase to find the evidence. One more line contains a contact address and is excluded from model review. Both the omissions and the masked text need separate acknowledgments.
+
+To record a confirmed commitment, open **Edit notes** and replace Jules’s offer on line 4 with `Jules Reed: I will arrange the warehouse briefing by Friday.` Process the revision. Two tasks now have evidence and one possible request still needs a person to interpret it. A model prediction can never assign an owner or write a draft.
+
+[View the model review](docs/screen.png) · [Read the evaluation and known errors](docs/runbook.md#check-an-indirect-commitment)
+
+### Keep reminders current
+
+After approving Benefits rollout, open **Reminder queue**. Scan 15 October twice. The second pass stages nothing new. Advance one day. The roster moves to Operations and the guide gets an owner reminder. Mark the roster done and try a correction. New notes pause the queue until a reviewer approves the current version.
+
+[Inspect the reminder queue](docs/reminders.png) · [Reproduce the scans](docs/runbook.md#scan-approved-work)
+
+The [July launch rehearsal](https://giletto.github.io/cutover/launch/#revision) shows how a revised deadline and a cancelled briefing invalidate an already staged launch. [Open that meeting here](https://giletto.github.io/afterword/?case=launch) for a separate hands-on review. Each tab starts with fictional data and its own state.
+
 ### Run it
 
 Open [index.html](index.html) directly from a local copy, or use Node.js 22.13+ for the persistent workflow. No packages, API keys or installation steps are required for the default demo.
@@ -27,13 +43,14 @@ Open [index.html](index.html) directly from a local copy, or use Node.js 22.13+ 
 ```sh
 npm test
 npm run demo
+npm run evaluate
 ```
 
-The CLI demo runs against an in-memory database. Its final report covers two fictional meetings, three approved tasks and one unresolved conflict. The [runbook](docs/runbook.md) includes a complete stdin-to-SQLite example and the optional local model check.
+The CLI demo runs against an in-memory database. Its final report covers two fictional meetings, three approved tasks and one unresolved conflict. The [runbook](docs/runbook.md) includes a complete stdin-to-SQLite example and the two model options.
 
 ### Run a meeting in GitHub Actions
 
-Each push processes the fictional Northline meeting. To try a different case, open [Meeting follow-ups](https://github.com/giletto/afterword/actions/workflows/ci.yml), choose **Run workflow** and select `northline`, `meridian`, `fieldnotes` or `access`. Review the run summary for owners, dates, source lines and unresolved actions. The [workflow](.github/workflows/ci.yml) creates a temporary SQLite ledger on the runner and stops before approval. It accepts only the bundled examples, requires no service credentials and uploads no files.
+Each push processes the fictional Northline meeting. To try a different case, open [Meeting follow-ups](https://github.com/giletto/afterword/actions/workflows/ci.yml), choose **Run workflow** and select `northline`, `meridian`, `fieldnotes`, `access`, `northline-launch` or `vendor`. The run summary shows owners, dates, evidence, unresolved actions and any lines flagged by the local model. The [workflow](.github/workflows/ci.yml) creates a temporary SQLite ledger on the runner and stops before approval. It accepts only the bundled examples, requires no service credentials and uploads no files.
 
 ### What runs automatically
 
@@ -44,19 +61,25 @@ flowchart LR
   B -->|Yes| D[Mask selected identifiers and extract commitments]
   D --> E[Reconcile corrections and cancellations]
   E --> F[Reviewer resolves gaps]
-  D -. Unmasked notes only .-> G[Optional local Ollama check]
+  D -. Unmasked notes only .-> G[Local classifier or optional Ollama]
   G -. Flag line numbers .-> F
   F --> J{All checks confirmed?}
   J -->|No| F
   J -->|Yes| H[Approved draft packet]
   H --> I[Task changes + owner report]
+  H --> K{Deadline scan}
+  K -->|Due| L[Owner draft]
+  K -->|Overdue| M[Operations review]
+  K -->|Revised notes| F
 ```
 
 | Component | Responsibility |
 | --- | --- |
 | [Workflow](src/workflow.js) | Validate the event, match commitments, preserve evidence, compute changes against the last approval and draft both messages. |
 | [Ledger](src/store.js) | Serialize writes, enforce one row per meeting revision and recheck the latest revision after slow inference. |
-| [Local model adapter](src/assistant.js) | Optionally highlight overlooked lines. Only valid line numbers can pass the review gate. |
+| [Reminder queue](src/followups.js) | Preserve unchanged commitments, retire obsolete routes and stage overdue work for Operations. |
+| [On-device classifier](src/screen.js) | Score unmatched, unmasked English lines and surface positive cues for human review. |
+| [Ollama adapter](src/assistant.js) | Optionally highlight overlooked lines. Only valid line numbers can pass the review gate. |
 | [Browser workspace](src/app.js) | Edit notes, review actions, compare revisions and download audit metadata separately from approved drafts. |
 | [Privacy](src/privacy.js) | Apply limited email, phone and staff ID patterns and build a transcript-free receipt. |
 | [Tests](test) | Cover date boundaries, bad input, stale events, conflicting owners, model output validation and two SQLite connections racing. |
@@ -75,6 +98,6 @@ npm --prefix browser run check:live
 
 ### Scope
 
-All meetings and organizations are fictional. The input is a normalized transcript similar to meeting-note exports. The browser runs deterministic rules entirely in memory and resets on reload. The CLI has an optional Ollama path tested with simulated responses. Neither version connects to a meeting account, sends email, posts to Slack or writes to a task manager. Review every draft and use fictional notes only.
+All meetings and organizations are fictional. The input is a normalized transcript similar to meeting-note exports. The browser runs the rules and a small English classifier in memory and resets on reload. The development examples are hand-written. They cannot predict performance on actual meetings. The CLI has an optional Ollama path tested with simulated responses. Neither version connects to a meeting account, sends email, posts to Slack or writes to a task manager. Review every draft and use fictional notes only.
 
 Reviewer names simulate a handoff. There is no identity provider. Pattern matching can miss personal information, and a local SQLite file still contains the masked notes and drafts. For a real deployment, authenticate the reviewer, enforce retention and access rules, and test any delivery provider in a controlled environment.

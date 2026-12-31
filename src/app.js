@@ -12,8 +12,19 @@ function node(tag, text, className) {
   return el;
 }
 
+function lineList(numbers) {
+  return (numbers.length === 1 ? 'line ' : 'lines ') + numbers.join(', ');
+}
+
+function pausedTasks(n) {
+  return n + (n === 1 ? ' task paused' : ' tasks paused');
+}
+
 function loadRecord(record) {
-  session.record = record;
+  session.findings = Screening.inspect(record);
+  session.record = workflow.withFlags(record, {lines: session.findings.map(item => item.line)});
+  session.queue = Followups.sync(session.queue, session.record);
+  session.lastScan = null;
   session.edits = record.tasks.map(({key, owner, due}) => ({key, owner, due, omit: false}));
   session.focus = record.tasks.find(t => t.corrected)?.evidence || [];
 }
@@ -39,9 +50,24 @@ function selectMeeting() {
     session = {events: [], receipts: []};
     sessions.set(id, session);
     loadRecord(workflow.ingest(null, examples.find(m => id === m.id)).record);
-    logEvent('Notes processed · ' + session.record.tasks.length + ' actions extracted');
+    const count = session.record.tasks.length;
+    logEvent('Notes processed · ' + count + (count === 1 ? ' action extracted' : ' actions extracted'));
   } else session = sessions.get(id);
   draw();
+}
+
+function drawFindings() {
+  const approved = Boolean(session.record.packet);
+  byId('findings').hidden = !session.findings.length;
+  byId('flagHeading').textContent = approved ? 'Reviewed as notes' : 'Possible commitments';
+  byId('explain').textContent = approved
+    ? 'The reviewer left these lines out of the drafts.'
+    : 'A local model flagged these lines. They stay out of drafts unless you confirm the work and revise the notes.';
+  byId('suggestions').replaceChildren(...session.findings.map(({line, cues}) => {
+    const button = node('button', 'Line ' + line + ' · ' + cues.map(c => '“' + c + '”').join(', '));
+    button.onclick = () => focusEvidence([line], true);
+    return button;
+  }));
 }
 
 function draw() {
@@ -54,10 +80,16 @@ function draw() {
   const masked = privacy.protectedLines(session.record);
   byId('maskNotice').hidden = !masked.length;
   byId('maskNotice').textContent = masked.length
-    ? 'Contact or staff details masked on lines ' + masked.join(', ') + '. Review before approval.' : '';
-  byId('nextStep').hidden = !(meeting.id === 'northline' && meeting.revision === 1 &&
-    session.record.packet?.tasks.some(t => t.key === 'schedule the manager briefing') &&
-    session.record.packet.tasks.some(t => t.key === 'share the enrollment guide'));
+    ? 'Contact or staff details masked on ' + lineList(masked) + '. Review before approval.' : '';
+  const july = meeting.id === 'northline-launch';
+  const briefing = july ? 'brief the managers' : 'schedule the manager briefing';
+  const guide = july ? 'publish the enrollment guide' : 'share the enrollment guide';
+  byId('nextStep').hidden = !((meeting.id === 'northline' || july) && meeting.revision === 1 &&
+    session.record.packet?.tasks.some(t => t.key === briefing) &&
+    session.record.packet.tasks.some(t => t.key === guide));
+  byId('nextStep').querySelector('span').textContent = july
+    ? 'Try a revised guide deadline and a cancelled manager briefing.'
+    : 'Try a date change and a missing commitment in the next revision.';
   byId('lines').replaceChildren(...lines.map(({number, speaker, text}) => {
     const li = node('li');
     li.tabIndex = -1;
@@ -69,6 +101,7 @@ function draw() {
     li.append(icon, content, node('span', String(number).padStart(2, '0'), 'num'));
     return li;
   }));
+  drawFindings();
   byId('count').textContent = tasks.length;
   byId('rows').replaceChildren(...tasks.map(taskRow));
   for (const item of session.record.cancelled) {
@@ -77,6 +110,7 @@ function draw() {
   if (!tasks.length) byId('rows').append(node('p', 'No active items. Check the notes for unrecognized commitments.', 'cancelled'));
   update();
   drawHistory();
+  drawQueueBar();
   focusEvidence(session.focus);
 }
 
@@ -163,7 +197,7 @@ function update() {
   byId('review').disabled = false;
   byId('hint').textContent = packet ? 'Approved locally · No messages sent' : 'Slack and email · Drafts only';
   if (!packet) {
-    try { workflow.prepare(session.record, {edits: session.edits}); }
+    try { workflow.preview(session.record, {edits: session.edits}); }
     catch (error) {
       byId('review').disabled = true;
       byId('hint').textContent = unresolved ? 'Resolve flagged items or uncheck to omit.' : error.message;
@@ -183,8 +217,9 @@ byId('edit').onclick = () => {
 byId('editor').onclose = () => { byId('transcript').value = ''; };
 byId('correction').onclick = () => {
   byId('edit').click();
-  byId('transcript').value = session.record.meeting.transcript
-    .replace('by Friday', 'by Tuesday')
+  byId('transcript').value = session.record.meeting.id === 'northline-launch'
+    ? JulyLaunch.replacement.transcript
+    : session.record.meeting.transcript.replace('by Friday', 'by Tuesday')
     .split('\n').filter(line => !line.includes('manager briefing')).join('\n');
 };
 byId('process').onclick = () => {
@@ -245,8 +280,14 @@ function drawReview(draft) {
     if (!approved) confirmation('withdraw-' + index, 'Confirm withdrawal of “' + action + '”.').dataset.key = key;
   });
   const masked = privacy.protectedLines(session.record);
+  if (!approved && draft.flags.length) {
+    for (const line of draft.flags) {
+      byId('diff').append(node('p', 'Outside the drafts · Line ' + line + ' — ' + session.record.lines[line - 1].text));
+    }
+    confirmation('flagsCheck', 'I reviewed the possible commitments and agree to leave them as notes.');
+  }
   if (!approved && masked.length) confirmation('privacyCheck',
-    'I reviewed the masked details on lines ' + masked.join(', ') + ' and checked the drafts for other personal data.');
+    'I reviewed the masked details on ' + lineList(masked) + ' and checked the drafts for other personal data.');
   byId('approvedDrafts').hidden = !approved;
   byId('approvalForm').hidden = approved;
   if (approved) {
@@ -258,7 +299,7 @@ function drawReview(draft) {
 
 byId('review').onclick = () => {
   const {packet} = session.record;
-  const draft = packet || workflow.prepare(session.record, {edits: session.edits});
+  const draft = packet || workflow.preview(session.record, {edits: session.edits});
   byId('changes').textContent = ['added','updated','unchanged'].map(change =>
     draft.tasks.filter(t => t.change === change).length + ' ' + change
   ).concat([draft.removed.length + (packet ? ' withdrawn' : ' to withdraw'), draft.omitted.length + ' omitted']).join(' · ');
@@ -274,8 +315,11 @@ byId('approve').onclick = () => {
     const confirmedWithdrawals = [...document.querySelectorAll('#confirmations input[data-key]:checked')]
       .map(input => input.dataset.key);
     session.record.packet = workflow.approve(session.record, {
-      edits: session.edits, reviewer, confirmedWithdrawals, privacyReviewed: byId('privacyCheck')?.checked ?? false
+      edits: session.edits, reviewer, confirmedWithdrawals,
+      acknowledged: byId('flagsCheck')?.checked ?? false,
+      privacyReviewed: byId('privacyCheck')?.checked ?? false
     });
+    session.queue = Followups.sync(session.queue, session.record);
     byId('drafts').close();
     logEvent('Approved locally by ' + workflow.reviewers[reviewer] + ' · No messages sent');
     draw();
@@ -300,5 +344,112 @@ byId('downloadDrafts').onclick = () => {
   const {packet} = session.record;
   if (packet) download('drafts', {revision: packet.revision, slack: packet.slack, email: packet.email});
 };
+function drawQueueBar() {
+  const q = Followups.summary(session.queue);
+  byId('queueBar').hidden = !q.approved && !q.paused;
+  byId('queueState').textContent = !q.approved ? pausedTasks(q.paused) + ' while this revision is under review.'
+    : q.due + ' due · ' + q.overdue + ' overdue · ' + q.waiting + ' waiting · ' + q.done + ' done';
+  byId('showQueue').textContent = q.approved ? 'Check deadlines' : 'Review pause';
+}
+
+function drawQueue() {
+  const {queue, record, lastScan} = session;
+  const view = Followups.summary(queue);
+  byId('queueRevision').textContent = 'Follow-ups / Revision ' + view.revision;
+  byId('schedule').hidden = !view.approved;
+  byId('queueRows').replaceChildren();
+  byId('scanError').textContent = '';
+  byId('scanResult').textContent = '';
+  byId('routeExport').disabled = !lastScan;
+  if (!view.approved) {
+    byId('queueInfo').textContent = (view.paused ? pausedTasks(view.paused) + '. ' : '') +
+      'Approve the current drafts to check deadlines. A pending revision blocks earlier reminders.';
+    return;
+  }
+  byId('queueInfo').textContent = 'Owners get a reminder on the due date. Late work goes to Operations. All messages stay in drafts.';
+  byId('scanResult').textContent = lastScan
+    ? lastScan.asOf + ' · ' + lastScan.staged + ' new · ' + lastScan.routes.length + ' active · ' +
+      lastScan.retired + ' retired to date'
+    : 'Choose a date to stage reminders for this approval.';
+  const drafts = Followups.drafts(queue, record);
+  const states = {done:'Done', waiting:'Waiting', due:'Owner reminder', overdue:'Escalated'};
+  for (const [i, slot] of queue.slots.entries()) {
+    const task = record.packet.tasks[i];
+    const li = node('li');
+    const header = node('div', undefined, 'queue-line');
+    header.append(node('b', task.action), node('span', states[slot.state], 'queue-tag ' + slot.state));
+    li.append(header, node('small', slot.ref + ' · ' + task.owner + ' · ' + task.due));
+    const draft = drafts.find(d => d.ref === slot.ref);
+    if (draft) li.append(node('p', draft.text, 'reminder-copy'));
+    if (lastScan && slot.state !== 'done') {
+      const done = node('button', 'Mark done', 'plain complete');
+      done.setAttribute('aria-label', 'Mark done · ' + task.action);
+      done.disabled = lastScan.asOf !== byId('asOf').value;
+      done.onclick = () => scanReminders([slot.ref]);
+      li.append(done);
+    }
+    byId('queueRows').append(li);
+  }
+  if (!queue.slots.length) byId('queueRows').append(node('li', 'No active commitments for this revision.'));
+}
+
+function scanReminders(complete = []) {
+  const control = byId('asOf');
+  const {id, revision} = session.record.meeting;
+  try {
+    const {queue, receipt} = Followups.scan(session.queue, session.record, {
+      id, revision, asOf: control.value, complete
+    });
+    session.queue = queue;
+    session.lastScan = receipt;
+    control.min = queue.asOf;
+    drawQueue();
+    drawQueueBar();
+    if (complete.length) byId('scan').focus({preventScroll:true});
+    logEvent('Deadline scan · ' + receipt.asOf + ' · ' + receipt.staged + ' staged · ' +
+      receipt.replaced + ' retired · ' + receipt.done + ' done');
+  } catch (error) {
+    byId('scanError').textContent = error.message;
+  }
+}
+
+byId('showQueue').onclick = byId('follow').onclick = () => {
+  const {record, queue} = session;
+  const control = byId('asOf');
+  const first = record.packet?.tasks.map(t => t.due).sort()[0];
+  control.min = [record.meeting.date, queue.asOf || ''].sort().at(-1);
+  control.value = queue.asOf || first || control.min;
+  if (control.value < control.min) control.value = control.min;
+  control.oninput();
+  drawQueue();
+  byId('reminders').showModal();
+  byId('reminders').scrollTop = 0;
+};
+byId('asOf').oninput = () => {
+  const control = byId('asOf');
+  byId('advance').disabled = !control.validity.valid || control.value === control.max;
+  for (const done of byId('queueRows').querySelectorAll('button.complete')) {
+    done.disabled = control.value !== session.lastScan?.asOf;
+  }
+  byId('scanError').textContent = '';
+};
+byId('scan').onclick = () => scanReminders();
+byId('advance').onclick = () => {
+  const control = byId('asOf');
+  control.stepUp();
+  control.oninput();
+  scanReminders();
+};
+byId('routeExport').onclick = () => {
+  if (session.lastScan && session.record.packet) download('routes', session.lastScan);
+};
+byId('reminders').onclose = () => {
+  byId('queueRows').replaceChildren();
+  byId('scanResult').textContent = '';
+};
 for (const close of document.querySelectorAll('.close')) close.onclick = () => close.closest('dialog').close();
+const params = new URLSearchParams(location.search);
+if (params.get('case') === 'launch') byId('scenario').value = 'northline-launch';
+if (params.get('case') === 'vendor') byId('scenario').value = 'vendor';
+if (location.protocol === 'file:' && params.has('offline')) byId('launchRoom').href = '../cutover/launch/index.html?offline#revision';
 selectMeeting();

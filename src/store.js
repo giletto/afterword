@@ -3,6 +3,7 @@
 const {DatabaseSync} = require('node:sqlite');
 const {createHash} = require('node:crypto');
 const {receipt} = require('./privacy');
+const Followups = require('./followups');
 const {ingest, approve, report, withFlags} = require('./workflow');
 
 class Ledger {
@@ -16,6 +17,9 @@ class Ledger {
         payload TEXT NOT NULL,
         approved INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(id,revision)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS followups (
+        id TEXT PRIMARY KEY, state TEXT NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS fingerprints (
         id TEXT NOT NULL, revision INTEGER NOT NULL, fingerprint TEXT NOT NULL,
@@ -41,6 +45,26 @@ class Ledger {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  reminders(record) {
+    const row = this.db.prepare('SELECT state FROM followups WHERE id=?').get(record.meeting.id);
+    return Followups.sync(row && JSON.parse(row.state), record);
+  }
+
+  saveReminders(queue) {
+    this.db.prepare('INSERT INTO followups(id,state) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state')
+      .run(queue.id, JSON.stringify(queue));
+  }
+
+  scan(input, includeDrafts = false) {
+    return this.transaction(() => {
+      const record = typeof input?.id === 'string' && this.latest(input.id);
+      if (!record) throw Error('Check the meeting ID.');
+      const {queue, receipt} = Followups.scan(this.reminders(record), record, input);
+      this.saveReminders(queue);
+      return includeDrafts ? {...receipt, drafts: Followups.drafts(queue, record)} : receipt;
+    });
   }
 
   async receive(meeting, annotate) {
@@ -71,6 +95,7 @@ class Ledger {
           .run(input.id,input.revision,fingerprint);
         this.db.prepare('INSERT INTO revisions(id, revision, payload) VALUES (?,?,?)')
           .run(input.id, input.revision, JSON.stringify(outcome.record));
+        this.saveReminders(this.reminders(outcome.record));
       }
       return outcome;
     });
@@ -85,6 +110,7 @@ class Ledger {
       const result = this.db.prepare('UPDATE revisions SET payload=?, approved=1 WHERE id=? AND revision=? AND approved=0')
         .run(JSON.stringify(record), id, revision);
       if (result.changes !== 1) throw Error('Approval conflict.');
+      this.saveReminders(this.reminders(record));
       return {event: 'approved', packet: record.packet};
     });
   }

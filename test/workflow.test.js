@@ -19,6 +19,11 @@ test('workflow summaries expose evidence and a concrete review step for each exa
   assert.match(benefits, /Assign owner/);
   assert.match(summarize(ingest(null, meridian)), /Resolve conflict/);
   assert.match(summarize(ingest(null, fieldnotes)), /Active 2 · Unresolved 0/);
+  assert.match(summarize(ingest(null, fieldnotes)), /unmatched line 5/);
+  const vendor = require('../src/examples').find(e => e.id === 'vendor');
+  const queue = summarize(ingest(null, vendor));
+  assert.match(queue, /unmatched lines 2, 4/);
+  assert.doesNotMatch(queue,/warehouse|packing|desk@example/);
 });
 
 test('public summaries reject arbitrary records and edited meeting data', () => {

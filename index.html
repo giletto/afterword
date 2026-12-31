@@ -8,22 +8,30 @@
   <link rel="icon" href="data:,">
   <title>Afterword · Meeting follow-ups</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="src/launch.js"></script>
   <script defer src="src/examples.js"></script>
   <script defer src="src/privacy.js"></script>
   <script defer src="src/workflow.js"></script>
+  <script defer src="src/followups.js"></script>
+  <script defer src="src/screen.js"></script>
   <script defer src="src/app.js"></script>
 </head>
 <body>
   <header>
     <div class="wrap nav">
-      <div class="brand"><i aria-hidden="true"></i>Afterword</div>
+      <div class="brand-group"><div class="brand"><i aria-hidden="true"></i>Afterword</div>
+        <a href="https://giletto.github.io/cutover/launch/#revision" id="launchRoom" target="_blank" rel="noopener">Launch room ↗</a>
+      </div>
       <div class="tools">
         <button id="help" class="plain">How it works</button>
+        <button id="follow" class="minor">Reminder queue</button>
         <select id="scenario" aria-label="Select a fictional meeting">
           <option value="northline">Benefits rollout</option>
           <option value="meridian">Payroll cutover</option>
           <option value="fieldnotes">Support sync</option>
           <option value="access">Access handover</option>
+          <option value="northline-launch">July launch</option>
+          <option value="vendor">Vendor handoff</option>
         </select>
       </div>
     </div>
@@ -51,12 +59,21 @@
           <h2 id="items-heading">Action items <span id="count"></span></h2>
           <span id="remaining" role="status"></span>
         </div>
+        <div role="group" id="findings" aria-labelledby="flagHeading" hidden>
+          <h3 id="flagHeading">Possible commitments</h3>
+          <p id="explain"></p>
+          <div id="suggestions"></div>
+        </div>
         <div id="rows"></div>
         <div class="bottom">
           <div id="hint"></div>
           <button class="primary" id="review">Review drafts</button>
         </div>
       </section>
+    </div>
+    <div id="queueBar" hidden>
+      <div><b>Reminder queue</b><p id="queueState" role="status"></p></div>
+      <button class="minor" id="showQueue">Check deadlines</button>
     </div>
     <div id="nextStep" hidden>
       <span>Try a date change and a missing commitment in the next revision.</span>
@@ -75,6 +92,25 @@
     <footer>Fictional meetings · Rules run in this tab · Nothing is sent</footer>
   </main>
 
+  <dialog id="reminders" aria-labelledby="queue-title">
+    <button class="close" aria-label="Close reminders">×</button>
+    <div class="overline" id="queueRevision"></div>
+    <h2 id="queue-title">Reminder queue</h2>
+    <p id="queueInfo"></p>
+    <div id="schedule">
+      <label for="asOf">Check deadlines as of</label>
+      <div class="scan-controls">
+        <input id="asOf" type="date" max="2099-12-31" required>
+        <button id="advance" class="minor">+1 day</button>
+        <button id="scan" class="primary">Scan deadlines</button>
+      </div>
+      <p id="scanError" role="alert"></p>
+      <p id="scanResult" role="status"></p>
+      <ol id="queueRows"></ol>
+      <p class="tip">The scan date only moves forward. Marking an action done removes its draft. Identical scans reuse the remaining drafts.</p>
+      <button id="routeExport" class="minor">Export routing receipt</button>
+    </div>
+  </dialog>
   <dialog id="editor" aria-labelledby="edit-title">
     <button class="close" aria-label="Close editor">×</button>
     <h2 id="edit-title">Edit meeting notes</h2>
@@ -120,10 +156,13 @@
     <p>Choose an owner and a date for each included item. Uncheck an item to omit it. Review the drafts, approve locally and replay the event to test duplicate protection.</p>
     <h3>3. Try a revision</h3>
     <p>Edit notes using an existing name. Try “I’ll book a room by tomorrow.”, “Can someone book a room by Friday?”, “Correction: I’ll book a room by Monday.” or “Cancel: book a room.” Use “Decision:” for a decision.</p>
+    <p>In Vendor handoff, a small local model checks unmatched notes. Click a flagged line to read it in context. If the speaker confirms a task, use Edit notes to record a new, explicit commitment with its owner and date. The model can miss requests and flag casual speech. Always read the full transcript.</p>
     <p>Use today, tomorrow, a weekday (next occurrence) or YYYY-MM-DD. Matching uses exact action wording. Check the full transcript for unrecognized promises.</p>
     <h3>4. Check privacy and withdrawals</h3>
     <p>After approving the benefits rollout, try a correction. Compare the dates and confirm each withdrawal. Choose Access handover to review masked lines. Pattern matching covers selected email, phone and staff ID formats. Keep real information out of this demo.</p>
     <p>Export audit includes counts, line numbers and reviewer codes. Download drafts in the approved preview includes the actual messages.</p>
+    <h3>5. Follow up on deadlines</h3>
+    <p>After approval, open Reminder queue. Scan the first due date, repeat the scan, then advance a day. Late items move to Operations. A new revision pauses all reminders until it is approved. Nothing leaves this tab.</p>
   </dialog>
 </body>
 </html>
