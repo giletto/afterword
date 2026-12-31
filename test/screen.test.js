@@ -114,3 +114,39 @@ test('reproduce the published development results, including false alarms and mi
   });
   assert.equal(errors.length, 5);
 });
+
+test('the threshold experiment uses the live model without changing its decisions', () => {
+  const screen = require('../src/screen');
+  const {compare} = require('../examples/evaluate');
+  const baseline = annotate(ingest(null, vendor).record);
+  const defaults = compare();
+  assert.equal(defaults.rows.length, 32);
+  assert.equal(new Set(defaults.rows.map(r=>r.text)).size, 32);
+  for (const row of defaults.rows) {
+    assert.equal(row.flag, screen.assess(row.text).flag);
+    assert.equal(row.flag, row.score >= screen.threshold);
+  }
+  let last = 32;
+  for (let i=0; i<=100; i++) {
+    const counts = compare(i / 100);
+    assert.equal(counts.truePositive + counts.falseNegative,16);
+    assert.equal(counts.trueNegative + counts.falsePositive,16);
+    const load = counts.truePositive + counts.falsePositive;
+    assert.ok(load <= last);
+    last = load;
+  }
+  assert.equal(last, 0);
+  assert.equal(compare(0.4).truePositive, 14);
+  assert.equal(compare(0.4).falsePositive, 3);
+  assert.deepEqual(annotate(ingest(null, vendor).record),baseline);
+  assert.equal(screen.threshold,0.63);
+});
+
+test('invalid cutoffs and protected text cannot enter the model experiment', () => {
+  const {classify} = require('../src/screen');
+  const {compare} = require('../examples/evaluate');
+  for (const cutoff of [null,NaN,Infinity,-0.01,1.1,'0.5']) assert.throws(()=>compare(cutoff),/threshold/);
+  for (const text of ['Please contact a@example.test', 'I can email [email removed]', 'staff ID A197']) {
+    assert.equal(classify(text),null);
+  }
+});

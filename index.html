@@ -14,6 +14,8 @@
   <script defer src="src/workflow.js"></script>
   <script defer src="src/followups.js"></script>
   <script defer src="src/screen.js"></script>
+  <script defer src="examples/evaluate.js"></script>
+  <script defer src="src/model-view.js"></script>
   <script defer src="src/app.js"></script>
 </head>
 <body>
@@ -41,7 +43,10 @@
       <div>
         <div class="overline"><span class="dot"></span>Meeting follow-up <span aria-hidden="true">/</span> <span id="revision"></span></div>
         <h1 id="title"></h1>
-        <div class="meta" id="meta"></div>
+        <div class="meeting-info">
+          <div class="meta" id="meta"></div>
+          <button id="tryModel">Test the classifier <span aria-hidden="true">↗</span></button>
+        </div>
       </div>
       <div id="signal" aria-hidden="true"></div>
     </div>
@@ -89,8 +94,43 @@
       </div>
       <ol id="history" aria-live="polite"></ol>
     </section>
-    <footer>Fictional meetings · Rules run in this tab · Nothing is sent</footer>
+    <footer>Fictional meetings · Rules run in this tab · Nothing is sent
+      <a id="storyLink" href="https://giletto.github.io/cutover/replay/#lost/meeting" target="_blank" rel="noopener">Watch the workflow ↗</a>
+    </footer>
   </main>
+
+  <dialog id="model" aria-labelledby="modelTitle">
+    <button class="close" aria-label="Close model check">×</button>
+    <div class="overline">Local model · 32 fictional lines</div>
+    <h2 id="modelTitle">Which promises get missed?</h2>
+    <p>Lower the threshold to catch more requests. The tradeoff is more context sent for human review. The meeting workflow stays at 0.63.</p>
+    <div class="trial">
+      <div class="trial-head">
+        <label for="threshold">Review threshold <output id="cutoff" for="threshold"></output></label>
+        <button id="resetModel">Reset</button>
+      </div>
+      <input id="threshold" type="range" min="0" max="100" step="1" value="63">
+      <div class="trial-range"><span>Flag more</span><span>Flag less</span></div>
+      <div class="metrics" aria-atomic="true" role="status">
+        <div><b id="caught"></b><span>Found</span></div>
+        <div><b id="missed"></b><span>Missed</span></div>
+        <div><b id="alarms"></b><span>False alarms</span></div>
+        <div><b id="workload"></b><span>To review</span></div>
+      </div>
+    </div>
+    <div class="sample-head">
+      <h3 id="sampleTitle">Examples</h3>
+      <select id="viewLines" aria-label="Show model results">
+        <option value="errors">Errors only</option>
+        <option value="falseNegative">Misses</option>
+        <option value="falsePositive">False alarms</option>
+        <option value="all">All 32 lines</option>
+      </select>
+    </div>
+    <ol id="modelLines" tabindex="0" aria-labelledby="sampleTitle"></ol>
+    <p class="model-note">The score ranks each line for review. It is not a probability of completion. These hand-labeled development examples are separate from the 80 training lines.</p>
+    <a id="vendorLink" href="?case=vendor" target="_blank" rel="noopener">Inspect the flagged vendor meeting ↗</a>
+  </dialog>
 
   <dialog id="reminders" aria-labelledby="queue-title">
     <button class="close" aria-label="Close reminders">×</button>

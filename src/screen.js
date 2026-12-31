@@ -122,17 +122,23 @@ const Screening = (() => {
   }
 
   let model;
-  function assess(text) {
-    if (protectedLine(text)) return { flag: false, cues: [] };
+  function classify(text) {
+    if (protectedLine(text)) return null;
     model ??= train();
     const { weights, bias } = model;
     const seen = terms(text).filter((k) => weights.has(k));
     const logit = seen.reduce((sum, k) => sum + weights.get(k), bias);
-    if (sigmoid(logit) < threshold) return { flag: false, cues: [] };
+    const score = sigmoid(logit);
     // Show contributing phrases only from the training vocabulary.
     const positives = seen.filter((k) => weights.get(k) > 0).sort((a, b) => weights.get(b) - weights.get(a));
     const pairs = positives.filter((k) => k.includes(' '));
-    return { flag: true, cues: (pairs.length ? pairs : positives).slice(0, 2) };
+    return { score, cues: (pairs.length ? pairs : positives).slice(0, 2) };
+  }
+
+  function assess(text) {
+    const result = classify(text);
+    if (!result || result.score < threshold) return { flag: false, cues: [] };
+    return { flag: true, cues: result.cues };
   }
 
   function inspect(record) {
@@ -154,6 +160,7 @@ const Screening = (() => {
     inspect,
     annotate,
     assess,
+    classify,
     threshold,
     trainingSize: requests.length + context.length,
   });

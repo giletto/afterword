@@ -1,14 +1,16 @@
 # Afterword
 
-**[Open Afterword](https://giletto.github.io/afterword/)** · [Try the local model](https://giletto.github.io/afterword/?case=vendor) · [Run the July launch](https://giletto.github.io/cutover/launch/#revision) · [Operator guide](docs/runbook.md)
+**[Open Afterword](https://giletto.github.io/afterword/)** · [Test the local model](https://giletto.github.io/afterword/?explore=model) · [Watch the meeting handoff](https://giletto.github.io/cutover/replay/#lost/meeting) · [Operator guide](docs/runbook.md)
 
 Jules promised the eligibility roster on Wednesday, then corrected it to Thursday. Another participant asked for a manager briefing without assigning anyone. An automated recap that forwards both dates or guesses an owner creates more follow-up work.
 
 Afterword turns meeting notes into a review queue, traces each proposed task to its source lines and prepares email and Slack drafts. A reviewer resolves gaps before approval. The SQLite CLI keeps revisions separate and prevents an old event from replacing an approved handoff.
 
-![Afterword workspace](docs/preview.png)
+[![Afterword flags three missed requests and two false alarms on the development set](docs/experiment.png)](https://giletto.github.io/afterword/?explore=model)
 
-[Compare the changed deadline and an action missing from revised notes](docs/review.png) · [Mobile view](docs/mobile.png)
+**[Move the threshold](https://giletto.github.io/afterword/?explore=model)** from 0.63 to 0.40. Requests found rise from 13 to 14 out of 16. False alarms rise from two to three. Read the missed lines and decide whether one extra find justifies the review work. These 32 fictional development examples are separate from the 80 training lines. Moving the slider only changes this experiment.
+
+[Meeting workspace](docs/preview.png) · [Compare revisions](docs/review.png) · [Mobile view](docs/mobile.png) · [Watch the threshold change at 0:47](https://giletto.github.io/cutover/replay/watch.html?chapter=afterword)
 
 ### Try it in one minute
 

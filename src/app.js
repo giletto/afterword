@@ -451,5 +451,10 @@ for (const close of document.querySelectorAll('.close')) close.onclick = () => c
 const params = new URLSearchParams(location.search);
 if (params.get('case') === 'launch') byId('scenario').value = 'northline-launch';
 if (params.get('case') === 'vendor') byId('scenario').value = 'vendor';
-if (location.protocol === 'file:' && params.has('offline')) byId('launchRoom').href = '../cutover/launch/index.html?offline#revision';
+if (location.protocol === 'file:' && params.has('offline')) {
+  byId('launchRoom').href = '../cutover/launch/index.html?offline#revision';
+  byId('storyLink').href = '../cutover/replay/index.html?offline#lost/meeting';
+  byId('vendorLink').href = '?offline&case=vendor';
+}
 selectMeeting();
+if (params.get('explore') === 'model') byId('tryModel').click();
